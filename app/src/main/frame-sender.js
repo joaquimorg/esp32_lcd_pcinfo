@@ -82,6 +82,7 @@ class FrameSender {
     this.now = () => Date.now();   // relógio (os testes trocam-no)
     this.screenEpoch = null;
     this.lastSendAt = 0;
+    this.pool = [];                // buffers reutilizáveis para os frames (ver acquire)
 
     const fullRedraw = () => {
       this.batches = [];
@@ -135,6 +136,21 @@ class FrameSender {
   /** 'quality' | 'balanced' | 'smooth' (ver QUALITY_MASKS). */
   setQuality(quality) {
     this.quality = LEVELS[quality] ? quality : 'quality';
+  }
+
+  /**
+   * Um buffer de `length` pixels que nenhuma parte do envio está a usar (nem o frame mais recente,
+   * nem o pendente, nem o anterior, nem o que está no LCD): quem o pede escreve lá o frame e entrega-o
+   * a submit(). Evita alocar ~400 KB por desenho (até 30 por segundo) e a pressão sobre o GC.
+   * Com 4 referências possíveis, uma reserva de 5 buffers chega sempre.
+   */
+  acquire(length) {
+    if (this.pool.length && this.pool[0].length !== length) this.pool = [];
+    const busy = (b) => b === this.latest || b === this.pending || b === this.prevRaw || b === this.lastSent;
+    for (const b of this.pool) if (!busy(b)) return b;
+    const b = new Uint16Array(length);
+    if (this.pool.length < 5) this.pool.push(b);
+    return b;
   }
 
   submit(frame) {

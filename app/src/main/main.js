@@ -130,7 +130,7 @@ function onPaint(image) {
     image = image.resize({ width, height, quality: 'best' });
   }
   lastFrameImage = image;
-  const frame = P.bgraToRgb565(image.toBitmap(), new Uint16Array(width * height));
+  const frame = P.bgraToRgb565(image.toBitmap(), sender.acquire(width * height));
   sender.submit(frame);
   paintStats.convertMs += Number(process.hrtime.bigint() - t0) / 1e6;
 
@@ -341,6 +341,9 @@ function createControlWindow() {
     },
   });
   logConsole('gestão', controlWin.webContents);
+  // Ao voltar a ser vista recebe já os sensores, sem esperar pela leitura seguinte.
+  controlWin.on('show', () => sendToControl('sensors', Object.values(sensors.snapshot)));
+  controlWin.on('restore', () => sendToControl('sensors', Object.values(sensors.snapshot)));
   controlWin.loadFile(path.join(ROOT, 'src', 'control', 'index.html'));
   // Fechar a janela destrói-a (liberta o renderer, ~100-200 MB); o LCD continua a ser
   // atualizado e a janela volta a ser criada em openControl.
@@ -771,7 +774,8 @@ device.on('log', (msg) => console.log(`[device] ${msg}`));
 
 sensors.on('update', (snapshot) => {
   if (displayWin && !displayWin.isDestroyed()) displayWin.webContents.send('sensors', snapshot);
-  sendToControl('sensors', Object.values(snapshot));
+  // Janela de gestão escondida ou minimizada: não vale a pena serializar centenas de sensores por segundo.
+  if (controlWin && !controlWin.isDestroyed() && controlWin.isVisible()) sendToControl('sensors', Object.values(snapshot));
 });
 
 app.on('second-instance', openControl);

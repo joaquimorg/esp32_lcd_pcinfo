@@ -227,3 +227,27 @@ test('fluidez com metade da resolução: só os blocos que mexem, 4x menos dados
   while (dev.busy) dev.ack();
   assert.deepStrictEqual(dev.screen, f1);
 });
+
+test('acquire: reutiliza buffers sem nunca devolver um que ainda está em uso, e o LCD chega ao último frame', () => {
+  const dev = new FakeDevice();
+  const sender = new FrameSender(dev);
+  sender.setGeometry({ x: 0, y: 0, width: W, height: H }, { width: W, height: H });
+
+  const seen = new Set();
+  let last;
+  for (let n = 1; n <= 40; n++) {
+    const buf = sender.acquire(W * H);
+    seen.add(buf);
+    for (const ref of [sender.latest, sender.pending, sender.prevRaw, sender.lastSent]) {
+      assert.notStrictEqual(buf, ref, 'buffer em uso devolvido');
+    }
+    buf.set(noise(n));
+    last = noise(n);
+    sender.submit(buf);
+    if (n % 3 === 0) dev.ack();   // o ESP32 responde devagar: há frames descartados pelo caminho
+  }
+  while (dev.busy) dev.ack();
+
+  assert.ok(seen.size <= 5, `${seen.size} buffers`);
+  assert.deepStrictEqual(dev.screen, last);
+});

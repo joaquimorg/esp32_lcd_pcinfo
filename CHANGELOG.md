@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.17.1
+
+**Lower memory and CPU use, same features**
+- Frames sent to the LCD reuse a small pool of buffers instead of allocating about 400 KB on every
+  repaint (up to 30 per second), which removes GC pressure in the main process.
+- The sensor list is only sent to the management window while it is visible, and again as soon as it
+  is shown or restored.
+
 ## 0.17.0
 
 **Updates from inside the app**
